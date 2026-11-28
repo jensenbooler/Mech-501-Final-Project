@@ -44,7 +44,7 @@ def plot_phase1_gci():
         offset = 0.0018 if y > cl_mean else -0.0030
         ax1.annotate(f"{y:.4f}", (x, y + offset), ha="center", fontsize=10, fontweight="bold")
 
-    ax1.set_title("Lift Coefficient ($C_l$) — Oscillatory Convergence")
+    ax1.set_title("Lift Coefficient ($C_l$) — Oscillatory Divergence")
     ax1.set_xlabel("Normalized Grid Spacing ($h / h_1$)")
     ax1.set_ylabel("$C_l$")
     ax1.set_xticks(h_norm)
