@@ -52,7 +52,7 @@ We generated three structured C-grids with a constant refinement ratio $r = \sqr
 | Case | Cells | Iterations | CPU Time | Wall-Clock Time | Speedup |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Case A ($k\text{-}\omega$ SST WR)** | 123,504 | 2,500 | 1,590 s | 1,785 s (29.8 min) | 1.0x |
-| **Case B (SA WR)** | 123,504 | 3,000 | ~1,160 s | 1,277 s (21.3 min) | 1.4x |
+| **Case B (SA WR)** | 123,504 | 2,500 | ~1,160 s | 1,277 s (21.3 min) | 1.4x |
 | **Case C ($k\text{-}\omega$ SST WF)** | 24,124 | 3,000 | 168 s | 199 s (3.3 min) | **9.0x** |
 
 ### Main Findings
@@ -63,19 +63,28 @@ We generated three structured C-grids with a constant refinement ratio $r = \sqr
 ---
 
 ## How to Reproduce (OpenFOAM v2412)
-
-1. **Generate and convert the NACA 0012 meshes ($h_3, h_2, h_1$):**
+1. **Generate and convert the meshes:**
+   For the NACA 0012 grid triad ($h_3, h_2, h_1$):
    ```bash
-   module load openfoam/v2412
+   module load openfoam/v2412 gmsh
    bash scripts/setup_meshes.sh
    ```
-   For the NACA 2412 mesh, run:
+
+   For the NACA 0012 wall-function mesh (Case C):
    ```bash
+   mkdir -p data
+   python3 scripts/generate_mesh.py wf 0012
+   gmsh -3 -format msh2 naca_0012_wf.geo -o data/naca_0012_wf.msh
+   gmshToFoam data/naca_0012_wf.msh -case setup/naca0012_sst_wf
+   ```
+   For the NACA 2412 Mesh (Cases D & E):
+   ```bash
+   mkdir -p data
    python3 scripts/generate_mesh_2412.py h1
    gmsh -3 -format msh2 naca_2412_h1.geo -o data/naca_2412_h1.msh
    gmshToFoam data/naca_2412_h1.msh -case setup/naca2412/sst_h1
+   cp -r setup/naca2412/sst_h1/constant/polyMesh setup/naca2412/sa_h1/constant/
    ```
-
 2. **Run a case (example: Case B, Spalart-Allmaras on $h_1$):**
    ```bash
    mkdir -p runs/naca0012_sa_h1
