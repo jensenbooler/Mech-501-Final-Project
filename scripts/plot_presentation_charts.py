@@ -159,8 +159,8 @@ def plot_phase2_cost_accuracy():
 # Plot 3: Unified Camber Comparison (Cases A-E)
 def plot_phase2_camber_summary():
     cases = ["Case A\n0012 SST", "Case B\n0012 SA", "Case C\n0012 WF", "Case D\n2412 SST", "Case E\n2412 SA"]
-    cl_vals = [0.4033, 0.4658, 0.4192, 0.6879, 0.7454]
-    cm_vals = [0.00081, -0.00525, -0.00334, -0.05944, -0.06385]
+    cl_vals = [0.4033, 0.4658, 0.4192, 0.6568, 0.6919]
+    cm_vals = [0.00081, -0.00525, -0.00334, -0.05459, -0.05409]
     colors = ["#4c72b0", "#55a868", "#8172b3", "#dd8452", "#c44e52"]
 
     x = np.arange(len(cases))

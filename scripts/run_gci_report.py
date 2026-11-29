@@ -1,6 +1,6 @@
 import numpy as np
 
-def analyze_gci(name, phi1, phi2, phi3, r=np.sqrt(2), p_formal=2.0, Fs=1.25):
+def analyze_gci(name, phi1, phi2, phi3, r=np.sqrt(2), p_formal=2.0, Fs=3.0):
     """
     ASME V&V 20 Standard Grid Convergence Index (GCI) Analysis.
     phi1: Fine (h1)
@@ -65,4 +65,4 @@ analyze_gci("Lift Coefficient (Cl)", phi1=0.403262, phi2=0.391010, phi3=0.395056
 
 print()
 # Drag Coefficient (Cd)
-analyze_gci("Drag Coefficient (Cd)", phi1=0.0270, phi2=0.0333, phi3=0.0410)
+analyze_gci("Drag Coefficient (Cd)", phi1=0.026992, phi2=0.033308, phi3=0.040999)
