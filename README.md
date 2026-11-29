@@ -1,98 +1,93 @@
-# MECH 501: Final Project — Aerodynamic Verification & Validation
+# MECH 501 Final Project — NACA 0012 & NACA 2412 Airfoil RANS Study
+
 **Authors:** Vincenzo Bigattini & Jensen Booler  
-**Case:** NACA 0012 Verification, Turbulence Closure & Camber Study  
-**Conditions:** $Re_c = 6.0 \times 10^6$, Incompressible ($U_\infty = 1.0\text{ m/s}$, $\nu = 1.6667 \times 10^{-7}\text{ m}^2/\text{s}$), $\alpha = 4.0^\circ$, $A_{\text{ref}} = 0.01\text{ m}^2$  
+**Flow Conditions:** $Re_c = 6.0 \times 10^6$, incompressible (`simpleFoam`), $U_\infty = 1.0\text{ m/s}$, $\nu = 1.6667 \times 10^{-7}\text{ m}^2/\text{s}$, $\alpha = 4.0^\circ$, $A_{\text{ref}} = 0.01\text{ m}^2$
+
+This repository contains the OpenFOAM case setups, mesh generation scripts, post-processing code, and plots for our MECH 501 project comparing turbulence models ($k\text{-}\omega$ SST vs. Spalart-Allmaras), near-wall treatments (wall-resolved vs. wall functions), and camber effects (NACA 0012 vs. NACA 2412).
 
 ---
 
-## Phase 1: Grid Convergence & Numerical Verification (GCI)
+## Repository Layout
+- `setup/` — OpenFOAM case dictionaries (`0/`, `constant/`, `system/`) for all simulated cases (`naca0012`, `naca0012_base`, `naca0012_sa_h1`, `naca0012_sst_wf`, `naca2412`).
+- `scripts/` — Gmsh C-grid generators (`generate_mesh.py`, `generate_mesh_2412.py`), mesh conversion script (`setup_meshes.sh`), $y^+$ and GCI scripts (`compute_yplus.py`, `run_gci_report.py`), and plotting scripts.
+- `plots/` & `figures/` — GCI, runtime, $C_p$, mesh comparison, and eddy-viscosity images used in the report and slides.
+- `docs/` — Working notes for Phase 1 GCI verification (`GCI_VERIFICATION.md`) and Phase 2 runs (`notes_phase2.md`).
 
-### 1. Structured C-Grid Hierarchy & Wall Resolution
-Spatial refinement follows a constant grid ratio $r = \sqrt{2} \approx 1.414$, satisfying ASME V&V 20 guidelines. Wall resolution metrics were evaluated directly from converged wall shear stress fields $\tau_w$:
-
-| Grid Level | Mesh File | Hex Cells | Refinement Ratio ($r$) | First Cell ($\Delta y_1$) | Mean $y^+$ | Max $y^+$ | Wall Resolution |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **$h_3$ (Coarse)** | `naca_0012_h3.msh` | 30,504 | Baseline | $1.50 \times 10^{-5}\text{ m}$ | 1.82 | 3.72 | Buffer Layer |
-| **$h_2$ (Medium)** | `naca_0012_h2.msh` | 61,600 | 1.414 | $1.06 \times 10^{-5}\text{ m}$ | 1.31 | 2.81 | Buffer / Sublayer |
-| **$h_1$ (Fine)**   | `naca_0012_h1.msh` | 123,504 | 1.414 | $0.75 \times 10^{-5}\text{ m}$ | **0.93** | 2.11 | **Sublayer Resolved** |
+*(Note: `runs/` directories and generated `polyMesh` files are excluded from the submission zip to stay under the 20 MB limit; they can be regenerated using the steps below.)*
 
 ---
 
-### 2. Aerodynamic Force Coefficients
-Simulations were computed with steady-state `simpleFoam` using the wall-resolved $k-\omega$ SST model. Aerodynamic forces were monitored via the `forceCoeffs` function object:
+## Phase 1: Grid Independence Study (NACA 0012, $k\text{-}\omega$ SST)
 
-| Grid Level | Iterations | $C_l$ (Lift) | $C_d$ (Total Drag) | $C_{m,\text{pitch}}$ | Convergence State |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| **$h_3$ (Coarse)** | 2,500 | 0.395056 | 0.040999 | -0.002279 | Residuals $< 10^{-6}$ |
-| **$h_2$ (Medium)** | 5,000 | 0.391010 | 0.033308 | -0.000370 | Residuals $< 10^{-5}$ |
-| **$h_1$ (Fine)**   | 2,500 | 0.403262 | 0.026992 | 0.000810 | Monotonic Drag Decay |
+We generated three structured C-grids with a constant refinement ratio $r = \sqrt{2} \approx 1.414$ and checked grid sensitivity using ASME V&V 20.
+
+| Grid | Mesh File | Hex Cells | $\Delta y_1$ | Mean $y^+$ | Max $y^+$ | Iterations | $C_l$ | $C_d$ | $C_{m,\text{pitch}}$ |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **$h_3$ (Coarse)** | `naca_0012_h3.msh` | 30,504 | $1.50 \times 10^{-5}\text{ m}$ | 1.82 | 3.72 | 2,500 | 0.3951 | 0.0410 | -0.0023 |
+| **$h_2$ (Medium)** | `naca_0012_h2.msh` | 61,600 | $1.06 \times 10^{-5}\text{ m}$ | 1.31 | 2.81 | 5,000 | 0.3910 | 0.0333 | -0.0004 |
+| **$h_1$ (Fine)**   | `naca_0012_h1.msh` | 123,504 | $0.75 \times 10^{-5}\text{ m}$ | **0.93** | 2.11 | 2,500 | 0.4033 | 0.0270 | +0.0008 |
+
+- **GCI takeaway:** $C_l$ oscillates slightly across the three meshes ($R = -3.03$, half-range spread $\pm 1.52\%$), while $C_d$ drops monotonically ($R = +0.82$, $p_{\text{obs}} = 0.58$) but is not yet grid-independent ($\text{GCI}_{21} = 70.0\%$ with $F_s = 3.0$, $C_{d,\text{ext}} = 0.0207$).
+- **Stability notes:** To prevent startup blow-ups (`sigFpe`) on the $y^+ \le 1$ grids, we used tightened under-relaxation ($p = 0.2$, $U = k = \omega = 0.5$, `nNonOrthogonalCorrectors 2;`), `cellLimited Gauss linear 1;` gradient limiters, and field mapping from the coarser grid:
+  ```bash
+  mapFields ../naca0012_h2 -sourceTime 5000 -consistent
+  ```
 
 ---
 
-### 3. Numerical Stabilization & Grid Sequencing Protocol
-To eliminate startup floating-point exceptions (`sigFpe`) on refined wall-resolved meshes ($y^+ \le 1$):
-1. **Under-Relaxation:** Tightened in `system/fvSolution` ($p = 0.2, U = k = \omega = 0.5$, `nNonOrthogonalCorrectors 2;`).
-2. **Gradient Limiters:** Applied `cellLimited Gauss linear 1;` in `system/fvSchemes` for velocity and turbulence transport.
-3. **Grid Sequencing:** Refined grids were initialized via field mapping from converged coarser solutions:
+## Phase 2: Model Comparison, Wall Functions & Camber Study
+
+### Results Summary & Experimental Benchmarks (Cases A–E)
+| Case / Reference | Airfoil | Model | Near-Wall | Cells | Mean $y^+$ | $C_l$ | $C_d$ | $C_{m,\text{pitch}}$ | $L/D$ |
+| :--- | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **NASA TMR / Ladson** | NACA 0012 | Exp. (tripped) | — | — | — | 0.445 | 0.0083 | ~0.000 | ~54 |
+| **Case A** | NACA 0012 | $k\text{-}\omega$ SST | WR ($y^+ \le 1$) | 123,504 | 0.93 | 0.4033 | 0.02699 | +0.00081 | 14.9 |
+| **Case B** | NACA 0012 | Spalart-Allmaras | WR ($y^+ \le 1$) | 123,504 | 0.24 | 0.4658 | 0.00432 | -0.00525 | 107.7 |
+| **Case C** | NACA 0012 | $k\text{-}\omega$ SST | WF (`nutk`) | 24,124 | 47.1 | 0.4192 | 0.02796 | -0.00334 | 15.0 |
+| **Abbott & von Doenhoff** | NACA 2412 | Exp. (smooth) | — | — | — | 0.650 | 0.0070 | -0.050 | ~93 |
+| **Case D** | NACA 2412 | $k\text{-}\omega$ SST | WF (`nutk`) | 123,504 | 563.1 | 0.6568 | 0.02869 | -0.05459 | 22.9 |
+| **Case E** | NACA 2412 | Spalart-Allmaras | WF (`Spalding`) | 123,504 | 554.9 | 0.6919 | 0.01107 | -0.05409 | 62.5 |
+
+### Serial Runtime Comparison (NACA 0012 on `cpupool1`)
+| Case | Cells | Iterations | CPU Time | Wall-Clock Time | Speedup |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Case A ($k\text{-}\omega$ SST WR)** | 123,504 | 2,500 | 1,590 s | 1,785 s (29.8 min) | 1.0x |
+| **Case B (SA WR)** | 123,504 | 3,000 | ~1,160 s | 1,277 s (21.3 min) | 1.4x |
+| **Case C ($k\text{-}\omega$ SST WF)** | 24,124 | 3,000 | 168 s | 199 s (3.3 min) | **9.0x** |
+
+### Main Findings
+- **SA vs. $k\text{-}\omega$ SST (NACA 0012):** Wall-resolved SA (Case B) matches attached wind-tunnel lift well ($C_l = 0.4658$, $+4.7\%$ vs. Ladson) and runs $1.4\times$ faster than SST, though it underpredicts total drag ($C_d = 0.00432$) and wall shear ($y^+ = 0.24$). Wall-resolved SST (Case A) predicts lower lift ($C_l = 0.4033$) and much higher drag ($C_d = 0.02699$), likely driven by first-order upwind turbulence convection and unconverged drag.
+- **Wall functions (Case C):** Coarsening the NACA 0012 grid into the log-law region ($y^+ = 47.1$, $24.1\text{k}$ cells) cuts cell count by $80.5\%$ and runtime by $88.8\%$ ($9.0\times$ faster) while staying within $+3.96\%$ in $C_l$ and $+3.59\%$ in $C_d$ of Case A.
+- **Camber effects (Cases D & E):** Adding $2\%$ camber raises SST lift to $C_l = 0.6568$ ($+1.0\%$ vs. Abbott & von Doenhoff) and shifts $C_{m,\text{pitch}}$ to $-0.055$. Note that the NACA 2412 grid had mean $y^+ \approx 555\text{--}563$ (above the standard $30 \le y^+ \le 300$ log-law band), which degrades wall-function accuracy.
+
+---
+
+## How to Reproduce (OpenFOAM v2412)
+
+1. **Generate and convert the NACA 0012 meshes ($h_3, h_2, h_1$):**
    ```bash
-   mapFields ../naca0012_h2 -sourceTime 5000 -consistent
+   module load openfoam/v2412
+   bash scripts/setup_meshes.sh
+   ```
+   For the NACA 2412 mesh, run:
+   ```bash
+   python3 scripts/generate_mesh_2412.py h1
+   gmsh -3 -format msh2 naca_2412_h1.geo -o data/naca_2412_h1.msh
+   gmshToFoam data/naca_2412_h1.msh -case setup/naca2412/sst_h1
    ```
 
----
+2. **Run a case (example: Case B, Spalart-Allmaras on $h_1$):**
+   ```bash
+   mkdir -p runs/naca0012_sa_h1
+   cp -r setup/naca0012_sa_h1/* runs/naca0012_sa_h1/
+   cp -r setup/naca0012/h1/constant/polyMesh runs/naca0012_sa_h1/constant/
+   simpleFoam -case runs/naca0012_sa_h1 | tee runs/naca0012_sa_h1/log.simpleFoam
+   ```
 
-## Phase 2: Turbulence Closures & Wall-Function Cost vs. Accuracy
-
-### 1. Turbulence Closure & Near-Wall Treatment Matrix (NACA 0012, $\alpha = 4.0^\circ$)
-To evaluate closure sensitivity and near-wall modeling tradeoffs against the wall-resolved $k-\omega$ SST baseline (**Case A**), two additional simulations were executed:
-* **Case B (Spalart-Allmaras, Wall-Resolved):** 1-equation eddy-viscosity model evaluated on the verified $h_1$ fine C-grid ($y^+ \le 1$).
-* **Case C ($k-\omega$ SST + Wall Functions):** 2-equation model executed on a coarse log-law C-grid (`wf`, $y_p = 2.04 \times 10^{-4}\text{ m}$) using `kqRWallFunction`, `omegaWallFunction`, and `nutkWallFunction` (`Mean y+ = 47.10`, `Min = 23.55`, `Max = 78.38`).
-
-| Case | Turbulence Model | Near-Wall Treatment | Hex Cells | Mean $y^+$ | $C_l$ | $C_d$ | $C_{m,\text{pitch}}$ | $\Delta C_l$ vs. Case A |
-| :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Case A** | $k\text{-}\omega$ SST | Wall-Resolved ($y^+ \le 1$) | 123,504 | 0.93 | 0.4033 | 0.02699 | +0.00081 | Baseline |
-| **Case B** | Spalart-Allmaras | Wall-Resolved ($y^+ \le 1$) | 123,504 | **0.244** | **0.4658** | **0.00432** | -0.00525 | +15.5% |
-| **Case C** | $k\text{-}\omega$ SST | Wall Functions ($30 \le y^+ \le 60$) | 24,124 | **47.10** | **0.4192** | **0.02796** | -0.00334 | +3.96% |
-
----
-
-### 2. Computational Cost vs. Accuracy Summary
-All runs were executed serially (`nProcs = 1`) in OpenFOAM v2412 on `cpupool1`:
-
-| Case | Hex Cells | Iterations | CPU Time (`ExecutionTime`) | Wall-Clock (`ClockTime`) | Relative Speedup | Engineering Takeaway |
-| :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **Case A ($k\text{-}\omega$ SST WR)** | 123,504 | 2,500 | 1,590 s | 1,785 s (29.8 min) | 1.0x | Highest fidelity boundary-layer resolution |
-| **Case B (SA WR)** | 123,504 | 3,000 | ~1,160 s | 1,277 s (21.3 min) | 1.4x | 1-equation efficiency; higher attached lift |
-| **Case C ($k\text{-}\omega$ SST WF)** | 24,124 | 3,000 | **168 s** | **199 s (3.3 min)** | **9.0x** | ~9x faster with < 4% lift/drag deviation |
-
----
-
-### 3. Physical & Numerical Findings for Final Report
-* **Turbulence Closure Sensitivity (SA vs. $k\text{-}\omega$ SST):** Spalart-Allmaras predicts stronger boundary-layer attachment near the trailing edge, yielding higher lift ($C_l = 0.4658$, closely matching NASA TMR/experimental benchmarks of $C_l \approx 0.44\text{--}0.46$) and substantially lower pressure drag ($C_d = 0.00432$). In contrast, $k\text{-}\omega$ SST predicts earlier adverse-pressure-gradient thickening near the trailing edge, reducing $C_l$ to $0.4033$ and increasing form drag.
-* **Wall-Function Accuracy & $y^+$ Distribution (Case C):** Using continuous wall-function blending (`omegaWallFunction` / `nutkWallFunction`), Case C achieves `Mean y+ = 47.10` across the airfoil, with local extremes of `Min y+ = 23.55` (near the low-shear stagnation and trailing-edge regions) and `Max y+ = 78.38` (at the leading-edge suction peak). Total drag decomposes into $C_{d,\text{pressure}} = 0.02194$ and $C_{d,\text{viscous}} = 0.00603$, closely tracking Case A's total drag ($+3.59\%$) and lift ($+3.96\%$).
-* **Cost-to-Fidelity Tradeoff:** Coarsening the wall-normal grid to the log-law regime reduces mesh size by **80.5%** (`123,504` $\rightarrow$ `24,124` cells) and cuts wall-clock runtime by **88.8%** (`1,785 s` $\rightarrow$ `199 s`, a **9.0x speedup**), demonstrating why wall-modeled RANS is preferred for rapid multi-angle polar sweeps before running targeted wall-resolved verification cases.
-
-## Phase 2 (Continued): Airfoil Camber Study (NACA 0012 vs. NACA 2412)
-
-Two additional $h_1$ wall-function simulations (`123,504` hex cells) were executed at $Re_c = 6.0 \times 10^6$, $\alpha = 4.0^\circ$, $A_{\text{ref}} = 0.01\text{ m}^2$ (surface pressure exported to `plots/phase2_cp_comparison.png`):
-- **Case D (NACA 2412, $k\text{-}\omega$ SST + WF):** Converged at $t = 4500$ (`nutkWallFunction`, `Mean y+ = 563.1`), boosting lift by **+62.9%** ($C_l = 0.6568$ vs. $0.4033$), raising $L/D$ by **+53.4%** ($22.9$ vs. $14.9$), and yielding $C_{m,\text{pitch}} = -0.05459$.
-- **Case E (NACA 2412, SA + WF):** Converged at $t = 3677$ (`nutUSpaldingWallFunction`, `Mean y+ = 554.9`), yielding $C_l = 0.6919$ (**+48.5%** vs. Case B), $C_d = 0.01107$, $L/D = 62.5$, and $C_{m,\text{pitch}} = -0.05409$.
-
-### Unified Phase 2 Aerodynamic Summary (Cases A–E)
-| Case | Airfoil | Model | Near-Wall | Cells | Mean $y^+$ | $C_l$ | $C_d$ | $C_{m,\text{pitch}}$ | $L/D$ |
-| :---: | :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Case A** | NACA 0012 | $k\text{-}\omega$ SST | WR ($y^+ \le 1$) | 123,504 | 0.93 | 0.4033 | 0.02699 | +0.00081 | 14.9 |
-| **Case B** | NACA 0012 | SA | WR ($y^+ \le 1$) | 123,504 | 0.244 | 0.4658 | 0.00432 | -0.00525 | 107.7 |
-| **Case C** | NACA 0012 | $k\text{-}\omega$ SST | WF ($y^+ = 47.1$) | 24,124 | 47.10 | 0.4192 | 0.02796 | -0.00334 | 15.0 |
-| **Case D** | NACA 2412 | $k\text{-}\omega$ SST | WF ($y^+ = 563.1$) | 123,504 | 563.12 | **0.6568** | **0.02869** | **-0.05459** | **22.9** |
-| **Case E** | NACA 2412 | SA | WF ($y^+ = 554.9$) | 123,504 | 554.85 | **0.6919** | **0.01107** | **-0.05409** | **62.5** |
-
-## Validation Against Reference & Experimental Benchmarks
-| Airfoil | Case / Source | Treatment | $C_l$ | $C_d$ | $C_{m,c/4}$ | Assessment |
-| :--- | :--- | :--- | :---: | :---: | :---: | :--- |
-| **NACA 0012** | **NASA TMR / Ladson** | **Benchmark** | **~0.440–0.455** | **~0.0081–0.0085** | **~0.000** | Experimental ground truth |
-| NACA 0012 | **Case B (SA)** | WR ($y^+ = 0.24$) | **0.4658** | **0.00432** | -0.00525 | Matches TMR $C_l$ within ~2–5% |
-| NACA 0012 | **Case A ($k\text{-}\omega$ SST)** | WR ($y^+ = 0.93$) | 0.4033 | 0.02699 | +0.00081 | Earlier TE thickening lowers $C_l$ |
-| NACA 0012 | **Case C ($k\text{-}\omega$ SST)** | WF ($y^+ = 47.1$) | 0.4192 | 0.02796 | -0.00334 | Tracks Case A within < 4% |
-| **NACA 2412** | **Abbott & von Doenhoff** | **Benchmark** | **~0.640–0.660** | **~0.0065–0.0075** | **~-0.050** | Experimental ground truth |
-| NACA 2412 | **Case D ($k\text{-}\omega$ SST)** | WF ($y^+ = 563.1$) | **0.6568** | 0.02869 | **-0.05459** | Matches benchmark $C_l$ & $C_m$ |
-| NACA 2412 | **Case E (SA)** | WF ($y^+ = 554.9$) | 0.6919 | **0.01107** | -0.05409 | Spalding's law gives realistic $C_d$ |
+3. **Compute $y^+$, run GCI checks, and regenerate plots:**
+   ```bash
+   simpleFoam -postProcess -func wallShearStress -latestTime -case runs/naca0012_sa_h1
+   python3 scripts/compute_yplus.py runs/naca0012_sa_h1 2500 3.75e-06
+   python3 scripts/run_gci_report.py
+   python3 scripts/plot_presentation_charts.py
+   ```
